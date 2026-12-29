@@ -1,6 +1,6 @@
 # AI handoff · Pixell Forge phone audio
 
-**Last updated** — 29 December 2026. **Current state** — TypeScript protocol validators/fixtures, pairing state machine, simulated transport and real loopback WebSocket service implemented. Development proceeds directly in this workspace.
+**Last updated** — 29 December 2026. **Current state** — Chrome and Android pairing clients, shared protocol fixtures, and the loopback WebSocket service are implemented.
 
 ## Preserve these decisions
 
@@ -32,12 +32,19 @@
 - Added pinned esbuild and qrcode-generator build dependencies. The browser renders the QR locally from the shared invitation JSON.
 - Passed strict typecheck, browser bundle build, all 57 tests, and a live CLI smoke check for the three receiver assets and WebSocket invitation exchange.
 
+## Android pairing · P1, P5; partial T14
+
+- Added the Flutter Android app in `apps/mobile` with on-device QR scanning, shared invitation fixture checks, native WebSocket claim and heartbeat, code comparison, mutual confirmation, rejection, and End.
+- The app reads its endpoint from `SIGNAL_URL`. Debug builds default to loopback for USB forwarding. Profile and release builds require WSS.
+- The Dart integration test starts the real signalling CLI on an ephemeral port and verifies claim, matching codes, confirmation from both peers, and End. See the mobile README for the device walkthrough.
+- Verification passed: strict Flutter analysis, all 3 Flutter tests, all 57 Node tests, and TypeScript type checking. ADB found no connected Android device.
+
 ## Next task
 
-Implement Android QR scanning and native claim against the same v1 contract, then validate WebRTC signalling before live audio. Follow ROADMAP.md and TESTING.md.
+Verify camera scanning and pairing on a physical Android device with Chrome, then add validated WebRTC signalling before live audio. Follow ROADMAP.md and TESTING.md.
 
 ## Limitations
 
-Android, media transport and driver milestones remain pending. Loopback verification covered the service and asset delivery. Browser rendering, QR scanning on a phone, WSS/TLS and physical acceptance T01–T19 remain pending. All clients behind a local reverse proxy share rate buckets because forwarded source headers are intentionally ignored.
+Media transport and driver milestones remain pending. Browser rendering, QR scanning on a phone, WSS/TLS and physical acceptance T01–T19 remain pending. All clients behind a local reverse proxy share rate buckets because forwarded source headers are intentionally ignored.
 
 Update this file after each task with actual checks, changed behavior, outstanding work and any commit. Never include real invitation codes, SDP, credentials or recordings.

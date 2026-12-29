@@ -2,7 +2,7 @@
 
 Android-to-Windows phone audio project. Start with the [planning package](phone-talkie.documentation/README.md) and [handoff](phone-talkie.documentation/AI_HANDOFF.md).
 
-The project includes a Chrome receiver pairing screen, shared v1 protocol validators, and a loopback WebSocket service. Android pairing and audio transport are future milestones.
+The project includes Chrome and Android pairing screens, shared v1 protocol fixtures, and a loopback WebSocket service. Audio transport is a future milestone.
 
 Start the receiver locally from PowerShell, then open [the receiver](http://127.0.0.1:8787/) in Chrome:
 
@@ -12,6 +12,8 @@ $env:PUBLIC_ORIGIN = 'http://127.0.0.1:8787'
 $env:ALLOW_INSECURE_LOCALHOST = 'true'
 npm run start:receiver
 ```
+
+For an Android debug walkthrough, including USB forwarding to the local service, see [Android pairing](apps/mobile/README.md).
 
 With Node.js 24 or newer:
 

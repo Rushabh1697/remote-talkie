@@ -1,5 +1,7 @@
 # Android sender
 
+The Flutter app in `apps/mobile` implements invitation scanning, comparison, confirmation, rejection, and End. It claims over `phone-talkie.phone.v1` with no browser Origin and resolves the WebSocket endpoint through the build's `SIGNAL_URL`. The scanned data contains only invitation fields. The scanner uses [mobile_scanner](https://pub.dev/packages/mobile_scanner) with on-device decoding, and the camera closes before the app connects. A paired phone displays that audio is off.
+
 ## Implementation sequence
 
 1. Build distinct session, permission and audio controllers. The session controller owns transitions from idle to scanning, pending, ready, live, interrupted and ended. Keep handles out of widgets.
