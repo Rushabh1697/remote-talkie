@@ -6,6 +6,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:phone_talkie/pairing.dart';
 
 void main() {
+  test('loopback debug connection failure explains USB recovery', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response.statusCode = HttpStatus.serviceUnavailable;
+      unawaited(request.response.close());
+    });
+    final status = Completer<String>();
+    final phone = PairingSession(
+      Uri.parse('ws://127.0.0.1:${server.port}/v1/signal'),
+      'synthetic-room',
+      (phase, message, _) {
+        if (phase == PairingPhase.ended) status.complete(message);
+      },
+    );
+    addTearDown(() => phone.finish(''));
+    await phone.connect('synthetic-ticket-not-secret');
+    expect(await status.future, contains('restore USB forwarding'));
+  });
+
   test(
     'Dart phone pairs and waits for explicit Start after an audio offer',
     () async {

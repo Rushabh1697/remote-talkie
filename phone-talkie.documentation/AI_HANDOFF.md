@@ -47,6 +47,8 @@
 
 ## Next task
 
+During the physical test the phone returned from the QR scanner to the Scan QR code screen. Receiver health and USB forwarding were checked independently. On reconnect, the forwarding rule was missing, and the receiver later stopped listening between runs. The debug client now gives USB-specific recovery instructions when the socket cannot connect. A fresh physical scan is needed to verify whether these failures explain the reported symptom.
+
 Verify camera scanning, microphone permission, audio playback and teardown on a physical Android device with Chrome. Check mDNS and direct ICE on the target LAN before adding additional output modes or recovery. Follow ROADMAP.md and TESTING.md.
 
 ## Limitations

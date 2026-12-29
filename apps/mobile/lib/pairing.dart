@@ -126,7 +126,9 @@ final class PairingSession {
       _send('claim', {'ticket': ticket});
     } catch (_) {
       finish(
-        'Could not reach the pairing service. Check the connection and scan again.',
+        endpoint.scheme == 'ws'
+            ? 'Could not connect over USB. Restart the Chrome receiver, restore USB forwarding, and scan a fresh QR code.'
+            : 'Could not reach the pairing service. Check the connection and scan again.',
       );
     }
   }
