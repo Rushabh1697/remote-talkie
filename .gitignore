@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+*.log
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+coverage/
+dist/
+.DS_Store
+Thumbs.db

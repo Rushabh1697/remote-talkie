@@ -1,0 +1,17 @@
+{
+  "description": "Synthetic shape fixtures only. Never use these tickets for a session.",
+  "valid": [
+    { "v": 1, "room": "fixture-room", "ticket": "synthetic-ticket-not-secret", "exp": 2000000000 }
+  ],
+  "invalid": [
+    null,
+    [],
+    "https://untrusted.example/pair",
+    { "v": 2, "room": "fixture-room", "ticket": "synthetic-ticket-not-secret", "exp": 2000000000 },
+    { "v": 1, "room": "fixture-room", "ticket": "short", "exp": 2000000000 },
+    { "v": 1, "room": "fixture-room", "ticket": "synthetic-ticket-not-secret", "exp": "2000000000" },
+    { "v": 1, "room": "fixture-room", "ticket": "synthetic-ticket-not-secret", "exp": 1.5 },
+    { "v": 1, "room": "fixture-room", "ticket": "synthetic-ticket-not-secret", "exp": 2000000000, "url": "https://untrusted.example" },
+    { "v": 1, "room": "fixture-room", "exp": 2000000000 }
+  ]
+}
