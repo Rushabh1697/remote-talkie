@@ -16,8 +16,12 @@ const start = element<HTMLButtonElement>('start');
 const confirm = element<HTMLButtonElement>('confirm');
 const reject = element<HTMLButtonElement>('reject');
 const end = element<HTMLButtonElement>('end');
+const play = element<HTMLButtonElement>('play');
+const audio = element<HTMLAudioElement>('audio');
 
 let socket: WebSocket | undefined;
+let peer: RTCPeerConnection | undefined;
+let answerPending = false;
 let room: string | undefined;
 let timer: number | undefined;
 let sequence = 0;
@@ -44,6 +48,12 @@ function show(next: typeof phase, message: string) {
 }
 
 function finish(message: string) {
+  peer?.close();
+  peer = undefined;
+  answerPending = false;
+  audio.pause();
+  audio.srcObject = null;
+  play.hidden = true;
   const previous = socket;
   socket = undefined;
   room = undefined;
@@ -51,6 +61,61 @@ function finish(message: string) {
   clearInvitation();
   show('idle', message);
 }
+
+async function offerAudio(connection: WebSocket) {
+  try {
+    const current = new RTCPeerConnection({ iceServers: [] });
+    peer = current;
+    current.addTransceiver('audio', { direction: 'recvonly' });
+    current.ontrack = ({ track }) => {
+      if (peer !== current || track.kind !== 'audio') return;
+      audio.srcObject = new MediaStream([track]);
+      play.hidden = false;
+      status.textContent = 'Phone audio connected. Select Enable sound to listen.';
+    };
+    current.onconnectionstatechange = () => {
+      if (current.connectionState === 'failed' && peer === current) {
+        finish('Audio connection failed. Pair again on the same network.');
+      }
+    };
+    await current.setLocalDescription(await current.createOffer());
+    if (current.iceGatheringState !== 'complete') {
+      await new Promise<void>((resolve, reject) => {
+        function done() {
+          current.removeEventListener('icegatheringstatechange', changed);
+          window.clearTimeout(timeout);
+        }
+        function changed() {
+          if (current.iceGatheringState !== 'complete') return;
+          done();
+          resolve();
+        }
+        const timeout = window.setTimeout(() => { done(); reject(new Error('ICE timeout')); }, 8000);
+        current.addEventListener('icegatheringstatechange', changed);
+        changed();
+      });
+    }
+    if (socket !== connection || peer !== current) return;
+    const sdp = current.localDescription?.sdp;
+    if (!sdp) throw new Error('Missing offer');
+    answerPending = true;
+    send('audio.offer', { sdp });
+  } catch {
+    if (socket === connection) finish('Could not prepare audio. Pair again to retry.');
+  }
+}
+
+play.onclick = async () => {
+  const current = peer;
+  try {
+    await audio.play();
+    if (peer !== current) return;
+    play.hidden = true;
+    status.textContent = 'Phone microphone playback enabled.';
+  } catch {
+    if (peer === current) status.textContent = 'Chrome blocked sound. Select Enable sound to retry.';
+  }
+};
 
 function send(type: string, payload: object = {}, target = room) {
   if (socket?.readyState !== WebSocket.OPEN) {
@@ -134,9 +199,18 @@ start.onclick = () => {
           break;
         case 'confirmed':
           if (phase !== 'waiting') throw new Error('Unexpected confirmation');
-          show('paired', 'Phone paired. Audio is off.');
+          show('paired', 'Phone paired. Tap Start on Android to connect audio.');
+          void offerAudio(connection);
           end.focus();
           break;
+        case 'audio.answer': {
+          if (!peer || !answerPending) throw new Error('Unexpected answer');
+          answerPending = false;
+          void peer.setRemoteDescription({ type: 'answer', sdp: message.payload.sdp }).catch(() => {
+            if (socket === connection) finish('Could not connect phone audio. Pair again to retry.');
+          });
+          break;
+        }
         case 'end':
           finish(message.payload.reason === 'EXPIRED' ? 'Invitation expired. Create another to retry.'
             : message.payload.reason === 'REJECTED' ? 'Pairing was declined.'

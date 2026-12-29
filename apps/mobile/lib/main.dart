@@ -36,6 +36,17 @@ class _PairingScreenState extends State<PairingScreen> {
   bool _scanning = false;
   String? _code;
   String _message = 'Create an invitation in Chrome, then scan its QR code.';
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(
+      onPause: () {
+        if (_session?.audioActive == true) _session?.end();
+      },
+    );
+  }
 
   Future<void> _scan() async {
     if (_scanning) return;
@@ -85,6 +96,7 @@ class _PairingScreenState extends State<PairingScreen> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _session?.finish('', notify: false);
     super.dispose();
   }
@@ -138,6 +150,14 @@ class _PairingScreenState extends State<PairingScreen> {
                     onPressed: _session?.reject,
                     child: const Text('Codes differ'),
                   ),
+                if (_phase != PairingPhase.ended)
+                  if (_phase == PairingPhase.paired &&
+                      _session?.canStartAudio == true)
+                    FilledButton.icon(
+                      onPressed: _session?.startAudio,
+                      icon: const Icon(Icons.mic),
+                      label: const Text('Start'),
+                    ),
                 if (_phase != PairingPhase.ended)
                   TextButton(
                     onPressed: _session?.end,

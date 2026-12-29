@@ -2,7 +2,7 @@
 
 The pairing screen is implemented in `apps/receiver` and served by `npm run start:receiver`. It opens the same-origin `/v1/signal` WebSocket with subprotocol `phone-talkie.web.v1`, renders the invitation JSON as a QR code locally, and clears the invitation on claim, expiry, or close. Compare the six-digit code on both devices before confirming. End and rejection close the pairing session. The screen responds to service heartbeats and reports pairing separately from audio. This milestone uses browser DOM and Canvas with an esbuild bundle. The QR encoder is `qrcode-generator` 2.0.4 (MIT), bundled locally without an external QR service.
 
-The sections below describe the planned audio features.
+The current one-way path prepares a receive-only connection after confirmation. Chrome attaches the phone audio track to the page's audio element and starts playback on **Enable sound**. Playback uses Chrome's current output. The sink selection and return-audio sections below describe future work.
 
 Serve via trusted HTTPS. Check secure context, RTCPeerConnection, mediaDevices, getDisplayMedia and HTMLMediaElement.setSinkId separately. Missing return capture must leave speaker playback available.
 

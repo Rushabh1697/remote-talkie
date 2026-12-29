@@ -7,7 +7,7 @@ import 'package:phone_talkie/pairing.dart';
 
 void main() {
   test(
-    'Dart phone claims and confirms against the actual signalling service',
+    'Dart phone pairs and waits for explicit Start after an audio offer',
     () async {
       final node = await Process.start(
         'node',
@@ -51,13 +51,20 @@ void main() {
       final invitation = Invitation.parse(jsonEncode(created['payload']));
       final compare = Completer<String>();
       final paired = Completer<void>();
+      final offered = Completer<void>();
       final phone = PairingSession(Uri.parse(url), invitation.room, (
         phase,
         _,
         code,
       ) {
         if (phase == PairingPhase.compare) compare.complete(code!);
-        if (phase == PairingPhase.paired) paired.complete();
+        if (phase == PairingPhase.paired) {
+          if (!paired.isCompleted) {
+            paired.complete();
+          } else if (!offered.isCompleted) {
+            offered.complete();
+          }
+        }
       });
       addTearDown(() => phone.finish(''));
       await phone.connect(invitation.ticket);
@@ -79,6 +86,23 @@ void main() {
       );
       expect((await next())['type'], 'confirmed');
       await paired.future.timeout(const Duration(seconds: 5));
+      expect(phone.canStartAudio, isFalse);
+      web.add(
+        jsonEncode({
+          'v': 1,
+          'seq': 3,
+          'room': invitation.room,
+          'type': 'audio.offer',
+          'payload': {
+            'sdp':
+                'v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=recvonly\r\n'
+                'a=candidate:1 1 udp 1 192.0.2.1 12345 typ host\r\n',
+          },
+        }),
+      );
+      await offered.future.timeout(const Duration(seconds: 5));
+      expect(phone.canStartAudio, isTrue);
+      expect(phone.audioActive, isFalse);
       phone.end();
       expect((await next())['payload'], {'reason': 'USER_ENDED'});
     },

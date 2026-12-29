@@ -1,5 +1,11 @@
 # Pairing and signalling contract v1
 
+## One-way audio profile
+
+Once both peers confirm, Chrome sends one `audio.offer` with payload `{sdp}` for a single receive-only audio section. Android answers with one `audio.answer` containing a send-only audio section after the user taps Start. Both collect ICE candidates before sending their description. The service checks the sender role, room membership, confirmation, offer/answer order, SDP size, audio section, direction, and host candidate count and type. No STUN or TURN servers are configured. The existing generic routing and trickle ICE messages remain reserved for future work.
+
+Confirmation alone grants neither microphone nor playback consent. Android requests recording permission on Start and Chrome plays after Enable sound. There is no automatic resume. End closes the media session along with signalling.
+
 ## Initial implementation profile
 
 The project-root `packages/protocol` contains v1 synthetic invitation fixtures shared by future clients. Invitations contain exactly `v`, `room`, `ticket`, `exp`; unknown keys are rejected. Room identifiers use 1–128 URL-safe alphanumeric, underscore or hyphen characters; tickets use 22–128 of those characters. `exp` is a positive safe integer in Unix seconds. Shape validation does not prove entropy, authenticity or freshness. The server generates 32 random ticket bytes and 16 random room-ID bytes, encoded as base64url, and retains only the ticket's SHA-256 digest.
@@ -37,7 +43,7 @@ The HTTP + `ws` (`noServer`) adapter binds **only** to `127.0.0.1` (`DEFAULT_POR
   - `maxBufferedAmountBytes`: 262,144 bytes per socket (overflow terminates the socket and disconnects any peer)
   - `tickIntervalMs`: 1,000 ms interval driving claim deadline sweeps, limiter pruning and `transport.tick()`
   - `closeGraceMs`: 1,000 ms close-handshake grace before `ws.terminate()`
-- Behind a single local reverse proxy, all external clients share the `127.0.0.1` source bucket; configure proxy-side per-IP limits before shared deployment. Signal handlers (`SIGINT` / `SIGTERM`) exist only in `services/signalling/main.ts`. SDP/ICE/routing/media forwarding remains deferred (`UNSUPPORTED`).
+- Behind a single local reverse proxy, all external clients share the `127.0.0.1` source bucket. Signal handlers (`SIGINT` / `SIGTERM`) exist only in `services/signalling/main.ts`. The service relays the one-way audio descriptions; media travels directly between peers.
 
 Use a single authenticated-by-session WSS connection per role at /v1/signal. The initial socket is unpaired. Pin browser sessions to the allowed site origin. A native client must present a valid invitation. Chrome is the sole offerer.
 

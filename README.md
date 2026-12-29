@@ -2,7 +2,7 @@
 
 Android-to-Windows phone audio project. Start with the [planning package](phone-talkie.documentation/README.md) and [handoff](phone-talkie.documentation/AI_HANDOFF.md).
 
-The project includes Chrome and Android pairing screens, shared v1 protocol fixtures, and a loopback WebSocket service. Audio transport is a future milestone.
+Phone Talkie pairs Android with Chrome and streams the phone microphone over a direct WebRTC connection. After confirming the same code on both devices, tap **Start** on Android and **Enable sound** in Chrome. Keep the Android app open during playback.
 
 Start the receiver locally from PowerShell, then open [the receiver](http://127.0.0.1:8787/) in Chrome:
 

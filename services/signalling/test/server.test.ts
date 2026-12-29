@@ -442,22 +442,37 @@ test('loopback full pairing, dual confirm, UNSUPPORTED WebRTC message and End', 
     assert.deepEqual(webConfirmed.payload, { audioAllowed: false });
     assert.deepEqual(phoneConfirmed.payload, { audioAllowed: false });
 
+    const description = (direction: string) =>
+      ['v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111', `a=${direction}`,
+        'a=candidate:1 1 udp 1 192.0.2.1 12345 typ host', ''].join('\r\n');
+    const room = created.payload.room;
+    const offer = description('recvonly');
+    const answer = description('sendonly');
+    phone.sendJson({ v: 1, room, seq: 3, type: 'audio.answer', payload: { sdp: answer } });
+    assert.deepEqual((await phone.waitMessage(2)).payload, { code: 'DENIED' });
+    web.sendJson({ v: 1, room, seq: 3, type: 'audio.offer', payload: { sdp: offer + 'm=video 9 x 1\r\n' } });
+    assert.deepEqual((await web.waitMessage(3)).payload, { code: 'BAD_MESSAGE' });
+    web.sendJson({ v: 1, room, seq: 4, type: 'audio.offer', payload: { sdp: offer } });
+    assert.equal((await phone.waitMessage(3)).type, 'audio.offer');
+    phone.sendJson({ v: 1, room, seq: 4, type: 'audio.answer', payload: { sdp: answer } });
+    assert.equal((await web.waitMessage(4)).type, 'audio.answer');
+
     // Deferred WebRTC message returns UNSUPPORTED and is never forwarded.
-    web.sendJson({ v: 1, room: created.payload.room, seq: 3, type: 'offer', payload: { sdp: 'fake' } });
-    const unsupported = await web.waitMessage(3);
+    web.sendJson({ v: 1, room: created.payload.room, seq: 5, type: 'offer', payload: { sdp: 'fake' } });
+    const unsupported = await web.waitMessage(5);
     assert.equal(unsupported.type, 'error');
     assert.deepEqual(unsupported.payload, { code: 'UNSUPPORTED' });
-    assert.equal(phone.messages.length, 2);
+    assert.equal(phone.messages.length, 4);
 
     phone.sendJson({
       v: 1,
       room: created.payload.room,
-      seq: 3,
+      seq: 5,
       type: 'end',
       payload: { reason: 'USER_ENDED' },
     });
-    const webEnd = await web.waitMessage(4);
-    const phoneEnd = await phone.waitMessage(2);
+    const webEnd = await web.waitMessage(6);
+    const phoneEnd = await phone.waitMessage(4);
     assert.deepEqual(webEnd.payload, { reason: 'USER_ENDED' });
     assert.deepEqual(phoneEnd.payload, { reason: 'USER_ENDED' });
 

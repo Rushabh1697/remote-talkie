@@ -1,6 +1,6 @@
 # AI handoff · Pixell Forge phone audio
 
-**Last updated** — 29 December 2026. **Current state** — Chrome and Android pairing clients, shared protocol fixtures, and the loopback WebSocket service are implemented.
+**Last updated** — 29 December 2026. **Current state** — Chrome and Android pairing clients, direct one-way WebRTC microphone audio, shared protocol fixtures, and the loopback WebSocket service are implemented.
 
 ## Preserve these decisions
 
@@ -11,7 +11,7 @@
 
 ## Implemented
 
-- `packages/protocol`: v1 invitation/message validators and synthetic JSON fixtures. Strict fields/version/sequence validation, 64 KiB UTF-8 size cap, fixed public errors. Routing, SDP and ICE types remain UNSUPPORTED.
+- `packages/protocol`: v1 invitation/message validators and synthetic JSON fixtures. Strict fields/version/sequence validation, 64 KiB UTF-8 size cap, and validated one-way audio descriptions. Generic routing and trickle ICE remain unsupported.
 - `services/signalling/pairing.ts`: random single-use invitations, digest-only ticket storage, expiry, atomic claim, mutual confirmation, rejection and cleanup.
 - `services/signalling/transport.ts`: trusted host socket identities/roles, ownership and replay checks, heartbeat deadlines, termination notifications and re-entrant callback guards.
 - `services/signalling/server.ts`: real HTTP/ws adapter bound only to 127.0.0.1; exact path and subprotocol checks, web Origin pinning, native phone first-claim deadline, bounded connections/rates/queues, interval-driven cleanup and shutdown.
@@ -39,12 +39,18 @@
 - The Dart integration test starts the real signalling CLI on an ephemeral port and verifies claim, matching codes, confirmation from both peers, and End. See the mobile README for the device walkthrough.
 - Verification passed: strict Flutter analysis, all 3 Flutter tests, all 57 Node tests, and TypeScript type checking. ADB found no connected Android device.
 
+## One-way microphone audio · P1, P5 and partial T14
+
+- Chrome prepares a receive-only offer after both peers confirm. Android uses flutter_webrtc 1.8.0 to request microphone capture only on Start, then sends its audio answer. Chrome requires Enable sound before playing. End, socket loss, and Android backgrounding tear down active media.
+- The service relays one bounded, single-section audio offer and answer, checks direction and direct host candidates, and rejects video, out-of-order descriptions, and wrong-role messages. Signalling stays separate from the direct media connection.
+- Loopback service tests exercised audio offer/answer and rejection. A headless Chromium smoke test paired the real receiver with a synthetic audio sender, verified playback and outbound RTP packets, and checked track detachment on End.
+
 ## Next task
 
-Verify camera scanning and pairing on a physical Android device with Chrome, then add validated WebRTC signalling before live audio. Follow ROADMAP.md and TESTING.md.
+Verify camera scanning, microphone permission, audio playback and teardown on a physical Android device with Chrome. Check mDNS and direct ICE on the target LAN before adding additional output modes or recovery. Follow ROADMAP.md and TESTING.md.
 
 ## Limitations
 
-Media transport and driver milestones remain pending. Browser rendering, QR scanning on a phone, WSS/TLS and physical acceptance T01–T19 remain pending. All clients behind a local reverse proxy share rate buckets because forwarded source headers are intentionally ignored.
+Physical microphone capture, phone QR scanning, Windows Chrome output, WSS/TLS and physical acceptance T01–T19 remain pending. Return audio, output routing and the Windows bridge remain future milestones. All clients behind a local reverse proxy share rate buckets because forwarded source headers are intentionally ignored.
 
 Update this file after each task with actual checks, changed behavior, outstanding work and any commit. Never include real invitation codes, SDP, credentials or recordings.

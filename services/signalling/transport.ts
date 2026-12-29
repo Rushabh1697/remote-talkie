@@ -36,6 +36,7 @@ type RoomRecord = {
   web: string;
   phone?: string;
   confirmed: boolean;
+  audio?: 'offered' | 'answered';
 };
 
 // In-memory pairing transport adapter over PairingRooms.
@@ -312,6 +313,26 @@ export class PairingTransport {
     const { role } = conn.socket;
 
     switch (message.type) {
+      case 'audio.offer':
+      case 'audio.answer': {
+        const record = this.#roomRecords.get(message.room);
+        const offer = message.type === 'audio.offer';
+        if (!record?.confirmed || this.#socketRoom.get(socketId) !== message.room ||
+            (offer ? role !== 'web' || record.audio !== undefined : role !== 'phone' || record.audio !== 'offered')) {
+          this.#sendError(conn, 'DENIED', message.room);
+          return;
+        }
+        const peer = this.#connections.get((offer ? record.phone : record.web) ?? '');
+        if (!peer) {
+          this.#sendError(conn, 'DENIED', message.room);
+          return;
+        }
+        record.audio = offer ? 'offered' : 'answered';
+        this.#sendIfRoomLive(message.room, record, peer, {
+          room: message.room, type: message.type, payload: message.payload,
+        });
+        return;
+      }
       case 'ping': {
         if (message.room !== undefined && this.#socketRoom.get(socketId) !== message.room) {
           this.#sendError(conn, 'DENIED');

@@ -98,7 +98,33 @@ export type PongMessage = {
   payload: Record<string, never>;
 };
 
+export type AudioDescription = {
+  v: 1;
+  room: string;
+  seq: number;
+  type: 'audio.offer' | 'audio.answer';
+  payload: { sdp: string };
+};
+
+// Single audio section, fixed direction, and only direct host candidates.
+function isAudioDescription(value: Record<string, unknown>): value is AudioDescription & Record<string, unknown> {
+  if (!validateEnvelopeKeys(value, 'required') || !isRoomId(value.room) ||
+      !isPlainObject(value.payload) || !hasExactKeys(value.payload, 'sdp')) return false;
+  const { sdp } = value.payload;
+  if (typeof sdp !== 'string' || sdp.length > 16000 || !sdp.startsWith('v=0\r\n') ||
+      /[^\x20-\x7e\r\n]/.test(sdp)) return false;
+  const lines = sdp.split(/\r?\n/);
+  const sections = lines.filter(line => line.startsWith('m='));
+  const directions = lines.filter(line => /^a=(sendrecv|sendonly|recvonly|inactive)$/.test(line));
+  const candidates = lines.filter(line => line.startsWith('a=candidate:'));
+  return sections.length === 1 && /^m=audio [1-9]\d* UDP\/TLS\/RTP\/SAVPF(?: \d+)+$/.test(sections[0])
+    && directions.length === 1 && directions[0] === (value.type === 'audio.offer' ? 'a=recvonly' : 'a=sendonly')
+    && candidates.length > 0 && candidates.length <= 32
+    && candidates.every(line => /^a=candidate:\S+ 1 (udp|tcp) \d+ [\w.:%-]+ \d+ typ host(?: |$)/i.test(line));
+}
+
 export type ClientMessage =
+  | AudioDescription
   | CreateMessage
   | ClaimMessage
   | ConfirmMessage
@@ -144,6 +170,7 @@ export type ErrorMessage = {
 };
 
 export type ServerMessage =
+  | AudioDescription
   | CreatedMessage
   | PairedMessage
   | ConfirmedMessage
@@ -218,6 +245,9 @@ export function validateClientMessageValue(value: unknown): ParseClientResult {
   }
 
   switch (type) {
+    case 'audio.offer':
+    case 'audio.answer':
+      return isAudioDescription(value) ? { ok: true, message: value } : { ok: false, code: 'BAD_MESSAGE' };
     case 'create':
       if (!validateEnvelopeKeys(value, 'forbidden') || !hasExactKeys(payload, '')) {
         return { ok: false, code: 'BAD_MESSAGE' };
@@ -308,6 +338,9 @@ export function isServerMessage(value: unknown): value is ServerMessage {
   const { type, payload } = value;
 
   switch (type) {
+    case 'audio.offer':
+    case 'audio.answer':
+      return isAudioDescription(value);
     case 'created':
       return (
         validateEnvelopeKeys(value, 'required') &&

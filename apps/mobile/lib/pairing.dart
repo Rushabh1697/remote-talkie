@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
 enum PairingPhase { connecting, compare, waiting, paired, ended }
 
 final class Invitation {
@@ -68,9 +70,18 @@ final class PairingSession {
   WebSocket? _socket;
   Timer? _claimTimer;
   Timer? _heartbeat;
+  Timer? _audioTimeout;
   int _seq = 0;
   int _received = 0;
   PairingPhase phase = PairingPhase.connecting;
+  String? _offer;
+  bool _startingAudio = false;
+  MediaStream? _mic;
+  RTCPeerConnection? _peer;
+
+  bool get canStartAudio =>
+      phase == PairingPhase.paired && _offer != null && !_startingAudio;
+  bool get audioActive => _startingAudio || _mic != null;
 
   PairingSession(this.endpoint, this.room, this.onChange);
 
@@ -189,6 +200,24 @@ final class PairingSession {
           }
           phase = PairingPhase.paired;
           onChange(phase, 'Paired with Chrome. Audio is off.', null);
+        case 'audio.offer':
+          final sdp = payload['sdp'];
+          if (messageRoom != room ||
+              phase != PairingPhase.paired ||
+              _offer != null ||
+              sdp is! String ||
+              sdp.length > 16000 ||
+              !RegExp(r'^m=audio ', multiLine: true).hasMatch(sdp) ||
+              RegExp(r'^m=', multiLine: true).allMatches(sdp).length != 1 ||
+              !sdp.split(RegExp(r'\r?\n')).contains('a=recvonly')) {
+            throw const FormatException();
+          }
+          _offer = sdp;
+          onChange(
+            phase,
+            'Tap Start to share your microphone with Chrome.',
+            null,
+          );
         case 'end':
           if (messageRoom != room) throw const FormatException();
           finish(
@@ -230,11 +259,104 @@ final class PairingSession {
     finish('Pairing ended.');
   }
 
+  Future<void> startAudio() async {
+    if (!canStartAudio) return;
+    _startingAudio = true;
+    _audioTimeout = Timer(const Duration(seconds: 30), () {
+      finish('Audio setup timed out. Pair again to retry.');
+    });
+    onChange(phase, 'Starting the microphone…', null);
+    try {
+      final mic = await navigator.mediaDevices.getUserMedia({
+        'audio': true,
+        'video': false,
+      });
+      if (phase == PairingPhase.ended) {
+        await _stopMic(mic);
+        return;
+      }
+      _mic = mic;
+      final tracks = mic.getAudioTracks();
+      if (tracks.length != 1) throw StateError('Expected one audio track');
+      final track = tracks.single;
+      track.enabled = false;
+      final peer = await createPeerConnection({
+        'iceServers': [],
+        'sdpSemantics': 'unified-plan',
+      });
+      if (phase == PairingPhase.ended) {
+        await peer.close();
+        await peer.dispose();
+        return;
+      }
+      _peer = peer;
+      peer.onConnectionState = (state) {
+        if (phase == PairingPhase.ended) return;
+        if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+          _audioTimeout?.cancel();
+          track.enabled = true;
+          onChange(phase, 'Microphone on. Enable sound in Chrome.', null);
+        } else if (state ==
+                RTCPeerConnectionState.RTCPeerConnectionStateFailed ||
+            state ==
+                RTCPeerConnectionState.RTCPeerConnectionStateDisconnected) {
+          finish('Audio connection lost. Pair again to retry.');
+        }
+      };
+      await peer.setRemoteDescription(RTCSessionDescription(_offer, 'offer'));
+      final transceiver = (await peer.getTransceivers()).single;
+      await transceiver.setDirection(TransceiverDirection.SendOnly);
+      await transceiver.sender.replaceTrack(track);
+      final gathered = Completer<void>();
+      const complete = RTCIceGatheringState.RTCIceGatheringStateComplete;
+      peer.onIceGatheringState = (state) {
+        if (state == complete && !gathered.isCompleted) gathered.complete();
+      };
+      await peer.setLocalDescription(await peer.createAnswer());
+      if (await peer.getIceGatheringState() != complete) {
+        await gathered.future.timeout(const Duration(seconds: 8));
+      }
+      final answer = await peer.getLocalDescription();
+      if (phase == PairingPhase.ended) return;
+      final sdp = answer?.sdp;
+      if (sdp == null) throw StateError('Missing audio answer');
+      _send('audio.answer', {'sdp': sdp});
+      if (await peer.getConnectionState() !=
+              RTCPeerConnectionState.RTCPeerConnectionStateConnected &&
+          phase != PairingPhase.ended) {
+        onChange(phase, 'Connecting microphone audio…', null);
+      }
+    } catch (_) {
+      finish(
+        'Could not start audio. Check microphone permission, then pair again.',
+      );
+    }
+  }
+
+  static Future<void> _stopMic(MediaStream mic) async {
+    for (final track in mic.getTracks()) {
+      track.enabled = false;
+      await track.stop();
+    }
+    await mic.dispose();
+  }
+
   void finish(String message, {bool notify = true}) {
     if (phase == PairingPhase.ended) return;
     phase = PairingPhase.ended;
+    final mic = _mic;
+    _mic = null;
+    if (mic != null) unawaited(_stopMic(mic).catchError((Object _) {}));
+    final peer = _peer;
+    _peer = null;
+    if (peer != null) {
+      unawaited(
+        peer.close().whenComplete(peer.dispose).catchError((Object _) {}),
+      );
+    }
     _claimTimer?.cancel();
     _heartbeat?.cancel();
+    _audioTimeout?.cancel();
     final socket = _socket;
     _socket = null;
     if (socket == null) {

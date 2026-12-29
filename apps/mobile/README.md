@@ -15,7 +15,10 @@ flutter run
 The Android debug app defaults to ws://127.0.0.1:8787/v1/signal through the USB
 forward. Create an invitation in Chrome, tap **Scan QR code** on Android, then
 compare and confirm the six-digit code on both devices. Either device can end
-the pairing. USB forwarding is for development.
+the pairing. After both confirm, tap **Start** on Android, allow microphone
+access, and select **Enable sound** in Chrome. Keep the phone and PC on a
+network where they can reach each other for audio. USB forwarding carries
+signalling only. End or leaving Android in the background stops capture.
 
 For a reachable TLS reverse proxy, configure the app at build time, for example
 `flutter run --dart-define=SIGNAL_URL=wss://audio.example.test/v1/signal`.
